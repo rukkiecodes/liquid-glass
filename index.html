@@ -1,0 +1,207 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Liquid Glass — a physically-based glass refraction engine</title>
+    <meta
+      name="description"
+      content="A small, dependency-free engine that models liquid glass with real optics: signed distance fields, surface normals, and Snell's-law refraction. One physics model, two backends — SVG on the web, Skia on native."
+    />
+    <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'%3E%3Ctext y='.9em' font-size='90'%3E%F0%9F%94%AE%3C/text%3E%3C/svg%3E" />
+  </head>
+  <body>
+    <!-- animated colour field, refracted by every glass panel above it -->
+    <div class="bg" aria-hidden="true">
+      <span class="orb orb--1"></span>
+      <span class="orb orb--2"></span>
+      <span class="orb orb--3"></span>
+      <span class="orb orb--4"></span>
+      <div class="bg-grid"></div>
+    </div>
+
+    <header class="nav">
+      <a class="nav__brand" href="#top">
+        <span class="nav__mark">🔮</span> Liquid&nbsp;Glass
+      </a>
+      <nav class="nav__links">
+        <a href="#playground">Playground</a>
+        <a href="#how">How it works</a>
+        <a href="#backends">Backends</a>
+        <a class="nav__gh" href="https://github.com/rukkiecodes/liquid-glass" target="_blank" rel="noreferrer">GitHub ↗</a>
+      </nav>
+    </header>
+
+    <!-- ===================== HERO ===================== -->
+    <section class="hero" id="top">
+      <div class="glass hero__panel" data-glass="hero">
+        <div class="hero__content">
+          <p class="hero__eyebrow">Physically-based · dependency-free · ~9&nbsp;KB</p>
+          <h1 class="hero__title">Liquid&nbsp;Glass</h1>
+          <p class="hero__sub">
+            A tiny engine that renders glass the way light actually behaves — a signed
+            distance field shapes the bezel, its gradient gives the surface normal, and
+            Snell's law bends the backdrop through it. One physics model, two backends.
+          </p>
+          <div class="hero__cta">
+            <a class="btn btn--primary" href="#playground">Open the playground</a>
+            <a class="btn" href="https://github.com/rukkiecodes/liquid-glass" target="_blank" rel="noreferrer">View source ↗</a>
+          </div>
+        </div>
+      </div>
+      <p class="hero__note" data-fallback-note hidden>
+        Your browser doesn't apply SVG filters in <code>backdrop-filter</code>, so you're
+        seeing the frosted fallback. For the full refraction, open this in a Chromium
+        browser (Chrome, Edge, Brave).
+      </p>
+    </section>
+
+    <!-- ===================== PLAYGROUND ===================== -->
+    <section class="section" id="playground">
+      <header class="section__head">
+        <span class="section__eyebrow">[ Playground ]</span>
+        <h2 class="section__title">Tune the physics, live</h2>
+        <p class="section__lead">
+          Every slider maps to a real term in the model. Drag the panel across the colour
+          field behind it — the middle stays readable, only the rim bends light.
+        </p>
+      </header>
+
+      <div class="pg">
+        <div class="pg-stage">
+          <div class="glass pg-glass" data-glass="playground" id="pgGlass">
+            <div class="pg-glass__label">drag me</div>
+          </div>
+          <canvas class="pg-map" id="pgMap" width="180" height="130" title="displacement map"></canvas>
+        </div>
+
+        <div class="pg-controls">
+          <div class="pg-presets" id="pgPresets"></div>
+
+          <label class="ctrl">
+            <span>Bezel width<b id="v-bezel"></b></span>
+            <input type="range" id="c-bezel" min="4" max="70" step="1" />
+          </label>
+          <label class="ctrl">
+            <span>Depth<b id="v-depth"></b></span>
+            <input type="range" id="c-depth" min="2" max="44" step="1" />
+          </label>
+          <label class="ctrl">
+            <span>Index of refraction<b id="v-ior"></b></span>
+            <input type="range" id="c-ior" min="1" max="2" step="0.01" />
+          </label>
+          <label class="ctrl">
+            <span>Backdrop blur<b id="v-blur"></b></span>
+            <input type="range" id="c-blur" min="0" max="14" step="0.5" />
+          </label>
+          <label class="ctrl">
+            <span>Saturation<b id="v-sat"></b></span>
+            <input type="range" id="c-sat" min="1" max="2.6" step="0.05" />
+          </label>
+          <label class="ctrl">
+            <span>Specular<b id="v-spec"></b></span>
+            <input type="range" id="c-spec" min="0" max="1" step="0.01" />
+          </label>
+          <label class="ctrl">
+            <span>Shininess<b id="v-shine"></b></span>
+            <input type="range" id="c-shine" min="4" max="90" step="1" />
+          </label>
+
+          <div class="ctrl ctrl--row">
+            <span>Bezel profile</span>
+            <div class="seg" id="c-profile">
+              <button data-profile="lens" class="is-active">Lens</button>
+              <button data-profile="smooth">Smooth</button>
+            </div>
+          </div>
+          <div class="ctrl ctrl--row">
+            <span>Tint</span>
+            <div class="tints" id="c-tint"></div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ===================== HOW IT WORKS ===================== -->
+    <section class="section" id="how">
+      <header class="section__head">
+        <span class="section__eyebrow">[ How it works ]</span>
+        <h2 class="section__title">Four steps, per pixel</h2>
+        <p class="section__lead">
+          The same maths runs on the CPU into an SVG displacement map on the web, and on
+          the GPU as an SKSL shader on native. The function names match 1:1.
+        </p>
+      </header>
+
+      <div class="steps">
+        <article class="glass step" data-glass="step">
+          <div class="step__n">01</div>
+          <h3>Signed distance field</h3>
+          <p>A rounded-box SDF gives the distance to the nearest edge. It's the backbone: distance drives the bezel height, and its gradient is the direction the surface tilts.</p>
+        </article>
+        <article class="glass step" data-glass="step">
+          <div class="step__n">02</div>
+          <h3>Surface normal</h3>
+          <p>Inside the bezel band the height rises along a lens or smoothstep profile. The height gradient reconstructs the surface normal — steep at the rim, flat in the middle.</p>
+        </article>
+        <article class="glass step" data-glass="step">
+          <div class="step__n">03</div>
+          <h3>Snell refraction</h3>
+          <p>A view ray refracts at that normal by the index of refraction and travels down through the slab. The flat plateau bends nothing, so the centre stays perfectly readable.</p>
+        </article>
+        <article class="glass step" data-glass="step">
+          <div class="step__n">04</div>
+          <h3>Displace &amp; light</h3>
+          <p>Where the bent ray lands is the pixel offset — the backdrop shows through, shifted. A Blinn–Phong term adds the bright rim highlight that sells the glass.</p>
+        </article>
+      </div>
+    </section>
+
+    <!-- ===================== DRAG LENS ===================== -->
+    <section class="section" id="lens">
+      <header class="section__head">
+        <span class="section__eyebrow">[ Try it ]</span>
+        <h2 class="section__title">A lens over real content</h2>
+        <p class="section__lead">Drag the circle across the text. The rim refracts; the middle reads clean.</p>
+      </header>
+      <div class="lens-stage" id="lensStage">
+        <div class="lens-copy">
+          <p>LIQUID GLASS</p>
+          <p>SNELL'S LAW</p>
+          <p>REFRACTION</p>
+          <p>SDF NORMALS</p>
+          <p>DISPLACEMENT</p>
+        </div>
+        <div class="glass lens-lens" data-glass="lens" id="dragLens"></div>
+      </div>
+    </section>
+
+    <!-- ===================== BACKENDS ===================== -->
+    <section class="section" id="backends">
+      <header class="section__head">
+        <span class="section__eyebrow">[ Backends ]</span>
+        <h2 class="section__title">One model, two renderers</h2>
+      </header>
+      <div class="backends">
+        <article class="glass backend" data-glass="step">
+          <h3>Web — SVG displacement</h3>
+          <p>The CPU rasterises the field into an RGBA displacement map, fed to <code>&lt;feDisplacementMap&gt;</code> through <code>backdrop-filter</code>. Chromium refracts the live backdrop; Safari and Firefox get the frosted fallback plus the rim highlight.</p>
+        </article>
+        <article class="glass backend" data-glass="step">
+          <h3>Native — Skia SKSL</h3>
+          <p>The identical physics ships to the GPU as a runtime shader for <code>@shopify/react-native-skia</code>, evaluated per pixel — with chromatic aberration splitting R/G/B at the rim.</p>
+        </article>
+      </div>
+    </section>
+
+    <footer class="foot">
+      <p>
+        <span class="nav__mark">🔮</span> Liquid Glass — MIT ·
+        <a href="https://github.com/rukkiecodes/liquid-glass" target="_blank" rel="noreferrer">github.com/rukkiecodes/liquid-glass</a>
+      </p>
+      <p class="foot__by">Built by <a href="https://github.com/rukkiecodes" target="_blank" rel="noreferrer">rukkiecodes</a></p>
+    </footer>
+
+    <script type="module" src="/src/main.ts"></script>
+  </body>
+</html>
